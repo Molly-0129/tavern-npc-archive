@@ -12,18 +12,24 @@
     max-height: 90dvh;
     overflow: hidden;
     color: var(--SmartThemeBodyColor, CanvasText);
-    background-color: var(--SmartThemeBlurTintColor, Canvas);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength, 0px));
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 0px));
+    /* A transparent UI tint needs an opaque surface behind it. */
+    --npc-tint: var(--SmartThemeBlurTintColor, transparent);
+    background-color: Canvas;
+    background-image: linear-gradient(var(--npc-tint), var(--npc-tint));
     border: 1px solid var(--npc-line);
     border-radius: 12px;
-    box-shadow: 0 10px 36px var(--SmartThemeShadowColor, transparent);
+    box-shadow: 0 10px 36px color-mix(in srgb, var(--SmartThemeShadowColor, black) 28%, transparent);
     font: inherit;
     line-height: 1.5;
     text-align: start;
 }
+@supports (background-color: oklch(from currentColor l c h)) {
+    #shiyi-panel {
+        background-color: oklch(from currentColor clamp(.15, calc((.57 - l) * 100), .98) .006 h);
+    }
+}
 #shiyi-panel[open] { display: flex; flex-direction: column; }
-#shiyi-panel::backdrop { background: var(--SmartThemeShadowColor, transparent); }
+#shiyi-panel::backdrop { background: rgb(0 0 0 / 32%) !important; }
 #shiyi-panel [hidden] { display: none !important; }
 #shiyi-panel :is(header, footer) {
     padding: .65em var(--npc-space);
