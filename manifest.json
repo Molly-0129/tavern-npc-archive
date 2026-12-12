@@ -1,0 +1,10 @@
+{
+  "display_name": "拾忆 · NPC 档案",
+  "loading_order": 99,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Codex",
+  "version": "1.0.0"
+}
