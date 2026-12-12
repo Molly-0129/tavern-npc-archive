@@ -49,8 +49,9 @@ function instructions(mode, extras) {
     if(mode==='scan') return scanPrompt;
     return basePrompt+(mode==='pick'?'仅为指定名单中未预设的新人物原样返回 name 和 tier，禁止额外人物。':
         extras?'路人只写 brief 一句话。':'完全跳过 extra 路人。')+
-    '对象含 name、tier、aliases（特有别称数组，不使用泛称）。直接返回以下扁平字段，字段值用短字符串，不输出 XML。'+
-    'major 按完整模板：npc_type 从 ally/rival/questgiver/parental/antagonist/love_interest/neutral 选一或多项，不冲突；age、gender、look（稳定外貌极简白描）、role（身份职业与关键过往）、traits（2–4个性格词）、quirk（口头禅或小动作）、drive（动机与阻力）、speech（语气风格）、link_to_user（有直接关系才写）、relationship_with_others（对象，键为其他关键人物名，值为关系）、continuity（尚未完成的承诺或当前状态，与稳定设定分开）。'+
+    '对象含 name、tier、aliases（特有别称数组，不使用泛称）。除关系表和 continuity 外，字段值用短字符串，不输出 XML。'+
+    'major 按完整模板：npc_type 从 ally/rival/questgiver/parental/antagonist/love_interest/neutral 选一或多项，不冲突；age、gender、look（稳定外貌极简白描）、role（身份职业与关键过往）、traits（2–4个性格词）、quirk（口头禅或小动作）、drive（稳定的核心动机与阻力，不重复具体目标）、speech（语气风格）、link_to_user（有直接关系才写）、relationship_with_others（对象，键为其他关键人物名，值为关系）、continuity（可选对象，只写跨场景仍会影响其后续行动的事项）。'+
+    'continuity 仅可含以下短字符串字段：ongoing 持续推进的事情或尚未兑现的承诺；short_term 近期要达成的具体目标；long_term 长期追求；implicit 有反复行为或明确心理描写支持的潜在目标，证据不足省略。只写有依据的项，不重复 drive 或彼此重复。不记录当下位置、情绪、衣着、即时动作、场景进度、已完成事件或剧情摘要。没有延续事项就省略整个 continuity。'+
     'minor 只写 role、look、traits、speech、link_to_user、relationship_with_others，保留关键辨识点，合计尽量百字内。extra 只写 brief（不重复姓名，30字内）。';
 }
 const clean = v => Array.isArray(v) ? v.map(clean).filter(Boolean).join('、') :
@@ -70,7 +71,18 @@ function formatNpc(r,tier,name){
         const links=Object.entries(rel).filter(([,v])=>clean(v));
         if(links.length) lines.push('  relationship_with_others:',...links.map(([k,v])=>'    - with_'+esc(clean(k).replace(/^with_/,''))+': '+esc(clean(v))));
     } else if(clean(rel)) lines.push('  relationship_with_others: '+esc(clean(rel)));
-    if(tier==='major' && clean(r.continuity)) lines.push('  continuity: '+esc(clean(r.continuity)));
+    if(tier==='major' && r.continuity){
+        const plan=r.continuity;
+        if(typeof plan==='string' && clean(plan)) lines.push('  continuity: '+esc(clean(plan)));
+        else {
+            const items=[];
+            for(const [key,label] of Object.entries({ongoing:'持续事项',short_term:'短期目标',long_term:'长期目标',implicit:'潜在目标'})){
+                const value=clean(plan[key]);
+                if(value) items.push('    - '+label+': '+(key==='implicit' && !value.startsWith('可能')?'可能':'')+esc(value));
+            }
+            if(items.length) lines.push('  continuity:',...items);
+        }
+    }
     return lines.length>2?[...lines,'</npc>'].join('\n'):clean(r.content);
 }
 const normalizeName=v=>clean(v).normalize('NFKC').toLowerCase().replace(/[\s·•・「」『』“”"'【】]/gu,'');
@@ -709,7 +721,20 @@ async function openPanel() {
     });
     const main=$('target').options[1];
     main.disabled=!mainBook(); main.textContent+=' · '+(mainBook()||'未绑定');
-    ctx().getWorldInfoNames().forEach(n=>$('book').add(new Option(n,n)));
+    let listedBinding;
+    function listBooks(preferred){
+        const select=$('book'), names=[...new Set(ctx().getWorldInfoNames())];
+        const bound=chatBook();
+        const pinned=bound && names.includes(bound);
+        const ordered=pinned?[bound,...names.filter(n=>n!==bound)]:names;
+        select.replaceChildren();
+        for(const name of ordered){
+            select.add(new Option(name===bound?'【当前聊天】'+name:name,name));
+        }
+        if(preferred && names.includes(preferred)) select.value=preferred;
+        listedBinding=bound;
+    }
+    listBooks();
     for(const option of $('target').options){
         const b=document.createElement('button');
         b.className='menu_button';
@@ -729,6 +754,7 @@ async function openPanel() {
     }
     let shownBook='';
     function refreshBinding(reset=true){
+        if(listedBinding!==chatBook()) listBooks();
         const target=destination();
         shownBook=chatBook();
         const same=!!target && target===shownBook;
@@ -795,7 +821,7 @@ async function openPanel() {
             await saveBook(target,dest==='new',rows,unchanged,true);
             unchanged();
             if(dest==='new'){
-                $('book').add(new Option(target,target)); $('book').value=target;
+                listBooks(target);
                 $('target').value='existing'; $('target').onchange();
             }
             const keep=records().filter(r=>!sources.some(s=>JSON.stringify(s)===JSON.stringify(r)));
@@ -816,6 +842,7 @@ async function openPanel() {
             }
             guard();
             local();
+            if(binding) listBooks();
             endMove();
             tell('已移动 '+rows.length+' 人至「'+target+'」，本对话剩余 '+keep.length+' 人'+(binding?'，已绑定当前聊天':''));
         });
@@ -858,7 +885,7 @@ async function openPanel() {
             }
             refreshBinding();
             if(dest==='new'){
-                $('book').add(new Option(target,target)); $('book').value=target;
+                listBooks(target);
                 $('target').value='existing'; $('target').onchange();
             }
         }
