@@ -113,18 +113,32 @@ async function custom(url, model, key, prompt, instruction) {
     check(result,'API 没有返回文本');
     return result;
 }
-async function saveLocal(rows) {
-    const c = ctx(), meta = c.chatMetadata, old = meta[NS];
-    if(rows.length) meta[NS]=rows;
-    else delete meta[NS];
+const chatBook = () => ctx().chatMetadata?.world_info || '';
+async function saveLocal(rows, binding=null) {
+    const c=ctx(), meta=c.chatMetadata, old=meta[NS], previous=meta.world_info;
+    if(binding) check(chatBook()===binding.from,'当前聊天绑定已变化，未执行换绑，请重新核对');
+    if(rows!==undefined){
+        if(rows.length) meta[NS]=rows;
+        else delete meta[NS];
+    }
+    if(binding) meta.world_info=binding.to;
     try { check(await c.saveMetadata()!==false,'聊天保存失败'); }
-    catch (e) {
-        if(old===undefined) delete meta[NS];
-        else meta[NS]=old;
+    catch(e){
+        if(rows!==undefined){
+            if(old===undefined) delete meta[NS];
+            else meta[NS]=old;
+        }
+        if(binding && meta.world_info===binding.to){
+            if(previous===undefined) delete meta.world_info;
+            else meta.world_info=previous;
+        }
         inject();
         throw e;
     }
-    inject();
+    if(binding && chatBook()===binding.to){
+        document.querySelectorAll('.chat_lorebook_button').forEach(el=>el.classList.add('world_set'));
+    }
+    if(rows!==undefined) inject();
 }
 function matchesEntry(e,r){
     return e.comment===r.name && e.content===body(r) && !e.disable &&
@@ -209,13 +223,18 @@ async function openPanel() {
     <strong>保存到</strong><div id="destinations" role="group" aria-label="保存位置"></div>
     <select id="target" hidden><option value="chat">仅当前对话</option><option value="main">角色主世界书</option><option value="existing">已有世界书</option><option value="new">新建独立世界书</option></select>
     <select id="book" aria-label="已有世界书" hidden></select><input id="newname" hidden placeholder="新世界书名称">
+    <div id="binding" hidden>
+    <label><input id="bind" type="checkbox"> 保存后设为当前聊天世界书</label>
+    <small id="bound"></small>
+    <label id="replaceLabel" hidden><input id="replace" type="checkbox"> <span id="replaceText"></span></label>
+    </div>
     <small id="note"></small><div id="cards"></div><button id="save" class="accent">保存勾选的人物</button></section>
     <section id="moveCheck" hidden><h3>确认移动</h3><p id="moveText"></p>
     <div class="row"><button id="moveBack">返回核对</button><button id="moveCommit" class="accent">确认移动并清除原档案</button></div></section>
     </main><footer role="status">正在读取本次聊天…</footer>`;
     d.querySelectorAll('[id]').forEach(el=>el.id='shiyi-'+el.id);
     d.querySelectorAll('button').forEach(el=>el.classList.add('menu_button'));
-    d.querySelectorAll('input, select, textarea').forEach(el=>el.classList.add('text_pole'));
+    d.querySelectorAll('input:not([type=checkbox]), select, textarea').forEach(el=>el.classList.add('text_pole'));
     document.body.append(d);
     const $ = s=>d.querySelector('#shiyi-'+s);
     const tell = (msg,bad=false)=>{ d.querySelector('footer').textContent=msg; d.querySelector('footer').classList.toggle('bad',bad); };
@@ -491,13 +510,49 @@ async function openPanel() {
         b.onclick=()=>{ $('target').value=option.value; $('target').onchange(); };
         $('destinations').append(b);
     }
+    function destination(){
+        switch($('target').value){
+            case 'main': return mainBook();
+            case 'new': return $('newname').value.trim();
+            case 'existing': return $('book').value;
+            default: return '';
+        }
+    }
+    let shownBook='';
+    function refreshBinding(reset=true){
+        const target=destination();
+        shownBook=chatBook();
+        const same=!!target && target===shownBook;
+        $('binding').hidden=$('target').value==='chat';
+        if(reset || same) $('bind').checked=false;
+        $('bind').disabled=same;
+        $('bound').textContent=same?'这本书已绑定当前聊天。':shownBook?'当前绑定「'+shownBook+'」。每段聊天只能绑定一本。':'当前聊天尚未绑定世界书。';
+        $('replace').checked=false;
+        $('replaceLabel').hidden=!($('bind').checked && shownBook && target && !same);
+        $('replaceText').textContent='确认将「'+shownBook+'」换为「'+target+'」，保留旧书及其条目';
+    }
+    $('bind').onchange=()=>refreshBinding(false);
+    $('book').onchange=()=>refreshBinding();
+    $('newname').oninput=()=>refreshBinding(false);
+    function bindingPlan(){
+        if($('target').value==='chat' || !$('bind').checked) return null;
+        if(shownBook!==chatBook()){
+            refreshBinding();
+            throw Error('聊天绑定已变化，请重新选择是否绑定');
+        }
+        const to=destination();
+        check(to,'请先选择世界书或填写新书名');
+        check(!shownBook || $('replace').checked,'请在保存位置下确认替换原聊天世界书，或取消绑定选项');
+        return {from:shownBook,to};
+    }
     $('target').onchange=()=>{
+        refreshBinding();
         for(const b of $('destinations').children) b.setAttribute('aria-pressed',String(b.dataset.value===$('target').value));
         $('save').textContent=(moving?'移动勾选人物至「':'保存勾选人物至「')+$('target').selectedOptions[0].textContent+'」';
         const dest=$('target').value;
         $('cards').classList.toggle('npc-local',dest==='chat');
         $('book').hidden=dest!=='existing'; $('newname').hidden=dest!=='new';
-        $('note').textContent=dest==='chat'?'随本聊天保存，占用上下文。更新同名人物前会询问。':'每人可单独设置触发和位置。蓝灯持续占用预算，绿灯按姓名或别称触发。独立书需自行启用。';
+        $('note').textContent=dest==='chat'?'随本聊天保存，占用上下文。更新同名人物前会询问。':'每人可单独设置触发和位置。蓝灯持续占用预算，绿灯按姓名或别称触发。未绑定的独立书需自行启用。';
     };
     $('target').onchange();
     function backToReview(){
@@ -507,7 +562,7 @@ async function openPanel() {
         d.querySelector('main').scrollTop=0;
     }
     $('moveBack').onclick=()=>{backToReview();tell('尚未移动');};
-    function moveSelected(cards,rows,dest,target){
+    function moveSelected(cards,rows,dest,target,binding){
         check(dest!=='chat' && target,'请选择世界书或填写新书名');
         const sources=cards.map(a=>originals.get(a));
         const unchanged=()=>{
@@ -518,6 +573,7 @@ async function openPanel() {
         unchanged();
         $('moveText').textContent='将 '+sources.map(s=>s.name).join('、')+' 共 '+sources.length+' 人移至「'+target+'」。核实成功后将从当前对话移除这些常驻档案。完全相同的条目将复用，同名但内容不同会停止移动。';
         $('review').hidden=true;
+        if(binding) $('moveText').textContent+=' 同时将本聊天世界书设为「'+target+'」。';
         $('moveCheck').hidden=false;
         d.querySelector('main').scrollTop=0;
         tell('确认前不会写入或删除');
@@ -533,8 +589,8 @@ async function openPanel() {
             }
             const keep=records().filter(r=>!sources.some(s=>JSON.stringify(s)===JSON.stringify(r)));
             const meta=window.__TAURITAVERN__?.api?.chat?.current?.handle?.()?.metadata;
-            try { await saveLocal(keep); }
-            catch { throw Error('世界书已写入，原档案清除失败。可选择已有世界书重试。'); }
+            try { await saveLocal(keep,binding); }
+            catch { refreshBinding(); throw Error('世界书已写入，聊天更新失败，原档案保留。可选择已有世界书重试。'); }
             guard();
             if(meta?.get){
                 let disk;
@@ -550,7 +606,7 @@ async function openPanel() {
             guard();
             local();
             endMove();
-            tell('已移动 '+rows.length+' 人至「'+target+'」，本对话剩余 '+keep.length+' 人');
+            tell('已移动 '+rows.length+' 人至「'+target+'」，本对话剩余 '+keep.length+' 人'+(binding?'，已绑定当前聊天':''));
         });
     }
     $('save').onclick=run(async()=>{
@@ -569,7 +625,9 @@ async function openPanel() {
         });
         check(new Set(rows.map(r=>r.name)).size===rows.length,'本批有重名，请区分或取消勾选');
         const dest=$('target').value;
-        if(moving) return moveSelected(cards,rows,dest,dest==='main'?mainBook():dest==='new'?$('newname').value.trim():$('book').value);
+        const binding=bindingPlan();
+        if(moving) return moveSelected(cards,rows,dest,destination(),binding);
+        let bindResult='';
         let target='当前对话';
         if(dest==='chat'){
             const map=new Map(records().map(r=>[r.name,r]));
@@ -578,9 +636,16 @@ async function openPanel() {
             rows.forEach(r=>map.set(r.name,r));
             await saveLocal([...map.values()]); local();
         } else {
-            target=dest==='main'?mainBook():dest==='new'?$('newname').value.trim():$('book').value;
+            target=destination();
             tell('正在写入并回读世界书…');
             await saveBook(target,dest==='new',rows,guard);
+            guard();
+            if(binding){
+                try { await saveLocal(undefined,binding); bindResult='，已绑定当前聊天'; }
+                catch { bindResult='，但聊天绑定未成功，请在酒馆中检查绑定'; }
+                guard();
+            }
+            refreshBinding();
             if(dest==='new'){
                 $('book').add(new Option(target,target)); $('book').value=target;
                 $('target').value='existing'; $('target').onchange();
@@ -589,7 +654,7 @@ async function openPanel() {
         cards.forEach(a=>a.remove());
         if(!$('cards').childElementCount) go('source');
         else d.querySelector('main').scrollTop=0;
-        tell('已保存 '+rows.length+' 人至「'+target+'」');
+        tell('已保存 '+rows.length+' 人至「'+target+'」'+bindResult,bindResult.includes('未成功'));
     });
     tell('只有点击提取才会请求模型');
 }
