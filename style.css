@@ -81,3 +81,19 @@
 #shiyi-panel footer { border-top: 1px solid var(--npc-line); font-size: .9em; }
 #shiyi-panel footer.bad { border-inline-start: .3em solid var(--npc-accent); font-weight: bold; }
 #shiyi-panel footer.bad::before { content: "⚠ "; }
+
+#shiyi-panel .npc-choice, #shiyi-panel .npc-policy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 0 .45em;
+    align-items: center;
+}
+#shiyi-panel .npc-choice small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+#shiyi-panel .npc-choice { border-bottom: 1px solid var(--npc-line); padding-block: .25em; }
+#shiyi-panel .npc-policy:has(input:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 5em; }
+#shiyi-panel .npc-local .npc-policy { display: none; }
+#shiyi-panel :is(.npc-choice, .npc-policy) > * { min-width: 0; }
+@media(max-width: 480px) {
+    #shiyi-panel .npc-policy:has(input:not([hidden])) { grid-template-columns: 1fr 5em; }
+    #shiyi-panel .npc-policy select:first-child { grid-column: 1 / -1; }
+}
