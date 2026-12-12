@@ -159,3 +159,41 @@
     outline: 2px solid var(--npc-accent);
     outline-offset: 2px;
 }
+
+/* Selection browser and optional tools */
+#shiyi-panel #shiyi-tools {padding: 1em var(--npc-space); overflow:auto; overscroll-behavior:contain; min-height:0}
+#shiyi-panel #shiyi-tools > .row:first-child {margin-bottom:.6em}
+#shiyi-panel :is(.npc-tools,#shiyi-tools .row) {gap:.45em}
+#shiyi-panel .npc-filters {display:grid; grid-template-columns:minmax(0,1fr) minmax(7em,30%); gap:.5em}
+#shiyi-panel .npc-filters > * {min-width:0}
+#shiyi-panel #shiyi-hits {max-height:clamp(12em,36dvh,31em); border-radius:.6em; white-space:normal; overscroll-behavior:contain}
+#shiyi-panel .npc-floor {padding:.45em .65em; border-bottom:1px solid var(--npc-line)}
+#shiyi-panel .npc-floor:has(input:checked) {box-shadow:inset .2em 0 var(--npc-accent)}
+#shiyi-panel .npc-floor label {display:flex;align-items:center;gap:.6em;flex:1;min-width:7em}
+#shiyi-panel .npc-floor .npc-why {font-weight:600;opacity:1}
+#shiyi-panel .npc-snippet {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;word-break:break-word;opacity:.87}
+#shiyi-panel #shiyi-tools :is(article,label,div,p) {overflow-wrap:anywhere}
+#shiyi-panel #shiyi-tools .menu_button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#shiyi-panel #shiyi-tools label > span {font-size:.95em}
+#shiyi-panel #shiyi-tools input[type=checkbox] {margin-inline-end:.6em}
+#shiyi-panel #shiyi-tools textarea {min-height:5.5em}
+#shiyi-panel #shiyi-tools pre {margin:.4em 0}
+#shiyi-panel .npc-map {width:100%; max-height:43dvh; display:block; --npc-node:var(--SmartThemeBlurTintColor, Canvas)}
+#shiyi-panel .npc-map g {cursor:pointer}
+#shiyi-panel .npc-map g:is(:hover,:focus) rect {stroke-width:3;stroke:var(--npc-accent)}
+#shiyi-panel .npc-map text {paint-order:stroke;stroke:var(--npc-node);stroke-width:3px}
+#shiyi-panel #shiyi-next {position:sticky;bottom:0;background-color:Canvas;color:CanvasText;background-color:oklch(from var(--SmartThemeBodyColor,CanvasText) l c h);color:oklch(from var(--SmartThemeBodyColor,CanvasText) clamp(.06, calc((.57 - l) * 100), .99) .005 h);z-index:1}
+#shiyi-panel #shiyi-next:disabled {position:static}
+#shiyi-panel #shiyi-source .row {gap:.32em}
+#shiyi-panel #shiyi-source button:not(#shiyi-next){padding:.35em .6em}
+@media(max-width:480px){
+    #shiyi-panel .npc-floor label {gap:.3em}
+    #shiyi-panel #shiyi-hits {max-height:32dvh}
+}
+
+#shiyi-panel #shiyi-tools label:has(>input[type=checkbox]) {display:flex;align-items:center;gap:.35em}
+#shiyi-panel #shiyi-tools label:has(>input[type=checkbox]) input {flex:none}
+#shiyi-panel #shiyi-tools .npc-settings-save {position:sticky;bottom:0;background-color:Canvas;background-color:oklch(from var(--SmartThemeBodyColor,CanvasText) clamp(.15, calc((.57 - l) * 100), .98) .006 h);padding:.5em 0;z-index:2;border-top:1px solid var(--npc-line)}
+#shiyi-panel #shiyi-tools .npc-settings-save button {flex:1}
+#shiyi-panel #shiyi-tools .npc-settings-save button.accent {font-weight:bold}
+#shiyi-panel #shiyi-tools .npc-tag-field {height:4.8em;min-height:4.8em}
