@@ -114,13 +114,24 @@ async function custom(url, model, key, prompt, instruction) {
     return result;
 }
 async function saveLocal(rows) {
-    const c = ctx(), old = records();
-    c.chatMetadata[NS] = rows;
-    try { await c.saveMetadata(); }
-    catch (e) { c.chatMetadata[NS] = old; throw e; }
+    const c = ctx(), meta = c.chatMetadata, old = meta[NS];
+    if(rows.length) meta[NS]=rows;
+    else delete meta[NS];
+    try { check(await c.saveMetadata()!==false,'聊天保存失败'); }
+    catch (e) {
+        if(old===undefined) delete meta[NS];
+        else meta[NS]=old;
+        inject();
+        throw e;
+    }
     inject();
 }
-async function saveBook(name, fresh, rows, guard) {
+function matchesEntry(e,r){
+    return e.comment===r.name && e.content===body(r) && !e.disable &&
+        JSON.stringify(e.key)===JSON.stringify(r.keys) && e.constant===r.constant &&
+        e.position===r.position && (r.position!==4 || (e.depth===r.depth && e.role===0));
+}
+async function saveBook(name, fresh, rows, guard, moving=false) {
     const c = ctx();
     check(name,'请选择世界书或填写新书名');
     if (fresh) check(!/[\\/:*?"<>|\x00-\x1f]|\.$|\.json$/i.test(name) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) && name.length < 120,'请换一个有效书名，无需 .json 后缀');
@@ -129,19 +140,22 @@ async function saveBook(name, fresh, rows, guard) {
     check(fresh ? !names.some(n=>n.normalize().toLowerCase()===name.normalize().toLowerCase()) : names.includes(name),'书名已存在或目标书已失效，请重新选择');
     const data = fresh ? {entries:{}} : structuredClone(await c.loadWorldInfo(name));
     check(data?.entries,'无法读取世界书');
+    let added=0;
     for (const r of rows) {
+        if(moving && Object.values(data.entries).some(e=>matchesEntry(e,r))) continue;
+        added++;
         check(!Object.values(data.entries).some(e=> e.comment === r.name || e.key?.includes(r.name)),r.name+' 已存在，请改名或取消勾选。未写入本批次');
         const e = createWorldInfoEntry(name,data);
         check(e,'无法分配条目编号');
         Object.assign(e,{comment:r.name,key:r.keys,content:body(r),constant:r.constant,position:r.position,depth:r.depth,role:0,disable:false,selective:true,preventRecursion:true});
     }
     guard();
-    await c.saveWorldInfo(name,data,true);
+    if(added) await c.saveWorldInfo(name,data,true);
     if (fresh) await c.updateWorldInfoList();
     const res = await fetch('/api/worldinfo/get',{method:'POST',headers:c.getRequestHeaders(),body:JSON.stringify({name})});
     check(res.ok,'已提交，无法回读，请在世界书中核实');
     const actual = await res.json();
-    check(rows.every(r=>Object.values(actual.entries||{}).some(e=>e.comment===r.name && e.content===body(r) && e.constant===r.constant && e.position===r.position && (r.position!==4 || e.depth===r.depth))),'未能核实写入，请检查世界书');
+    check(rows.every(r=>Object.values(actual.entries||{}).some(e=>matchesEntry(e,r))),'未能核实写入，请检查世界书');
     await c.reloadWorldInfoEditor?.(name);
 }
 
@@ -156,6 +170,7 @@ async function openPanel() {
     <header><strong>拾忆 · NPC 档案</strong><button id="close">关闭</button></header>
     <main>
     <section id="source">
+    <button id="move" hidden>移动常驻档案到世界书</button>
     <details id="local"><summary></summary><div></div></details>
     <h3>01　选择原文</h3>
     <small id="hint"></small>
@@ -187,11 +202,16 @@ async function openPanel() {
     <h3 id="confirmTitle"></h3><p id="cost"></p>
     <div class="row"><button id="cancel">取消</button><button id="proceed" class="accent"></button></div>
     </div></section>
-    <section id="review" hidden><button id="previous">← 返回提取</button><h3>03　核对并保存</h3>
+    <section id="review" hidden><button id="previous">← 返回提取</button><h3 id="reviewTitle">03　核对并保存</h3>
+    <div id="moveTools" hidden>
+    <small>勾选要移动的人物。核实写入后会移除本对话中的对应档案，停止插件常驻注入。蓝灯条目仍会常驻。</small>
+    <div class="row"><button id="moveAll">全选</button><button id="moveNone">全不选</button></div></div>
     <strong>保存到</strong><div id="destinations" role="group" aria-label="保存位置"></div>
     <select id="target" hidden><option value="chat">仅当前对话</option><option value="main">角色主世界书</option><option value="existing">已有世界书</option><option value="new">新建独立世界书</option></select>
     <select id="book" aria-label="已有世界书" hidden></select><input id="newname" hidden placeholder="新世界书名称">
     <small id="note"></small><div id="cards"></div><button id="save" class="accent">保存勾选的人物</button></section>
+    <section id="moveCheck" hidden><h3>确认移动</h3><p id="moveText"></p>
+    <div class="row"><button id="moveBack">返回核对</button><button id="moveCommit" class="accent">确认移动并清除原档案</button></div></section>
     </main><footer role="status">正在读取本次聊天…</footer>`;
     d.querySelectorAll('[id]').forEach(el=>el.id='shiyi-'+el.id);
     d.querySelectorAll('button').forEach(el=>el.classList.add('menu_button'));
@@ -288,7 +308,7 @@ async function openPanel() {
     }
     $('next').onclick=()=>go('extract');
     $('back').onclick=()=>go('source');
-    $('previous').onclick=()=>go('extract');
+    $('previous').onclick=()=>moving?endMove():go('extract');
     $('resume').onclick=()=>go('review');
     function confirmRequest(mode,chosen=[],ready=[]){
         const scan=mode==='scan';
@@ -338,16 +358,55 @@ async function openPanel() {
         a.append(settings);
         $('cards').append(a);
     }
+    let moving=null;
+    const originals=new WeakMap();
+    function markAll(value){
+        for(const a of $('cards').children) a.querySelector('input').checked=value;
+    }
+    $('moveAll').onclick=()=>markAll(true);
+    $('moveNone').onclick=()=>markAll(false);
+    function moveMode(on){
+        $('destinations').firstElementChild.hidden=on;
+        $('moveTools').hidden=!on;
+        $('previous').textContent=on?'← 返回常驻档案':'← 返回提取';
+        $('reviewTitle').textContent=on?'移动到世界书':'03　核对并保存';
+        $('target').onchange();
+    }
+    function endMove(){
+        $('cards').replaceChildren(...moving.drafts);
+        $('target').value=moving.target;
+        moving=null;
+        moveMode(false);
+        go('source');
+    }
+    $('move').onclick=()=>{
+        if(!records().length || moving) return;
+        moving={drafts:[...$('cards').children],target:$('target').value};
+        $('cards').replaceChildren();
+        for(const r of records()){
+            card(r);
+            const a=$('cards').lastElementChild;
+            originals.set(a,structuredClone(r));
+            for(const input of a.querySelectorAll('input:not([type]), textarea')) input.readOnly=true;
+            a.querySelector('label').firstChild.checked=false;
+            a.querySelector('label').childNodes[1].textContent=' 移动此人';
+        }
+        $('target').value=mainBook()?'main':$('book').options.length?'existing':'new';
+        moveMode(true);
+        go('review');
+        tell('请选择目标世界书和人物，不会请求模型');
+    };
     function local(){
         const rows=records(), section=$('local');
-        section.hidden=!rows.length;
+        $('move').hidden=section.hidden=!rows.length;
+        $('move').textContent='移动常驻档案到世界书 · '+rows.length+' 人';
         section.querySelector('summary').textContent='本对话常驻档案 · '+rows.length+' 人';
         const box=section.querySelector('div'); box.replaceChildren();
         rows.forEach((r,i)=>{
             const p=document.createElement('pre'), edit=document.createElement('button'), del=document.createElement('button');
             p.textContent=body(r);
             edit.className=del.className='menu_button';
-            edit.textContent='载入编辑 / 转存'; edit.onclick=()=>{card(r); go('review');};
+            edit.textContent='编辑 / 复制'; edit.onclick=()=>{card(r); go('review');};
             del.textContent='移除';
             del.onclick=run(async()=>{
                 if (!confirm('从当前对话移除 '+r.name+'？')) return;
@@ -434,13 +493,66 @@ async function openPanel() {
     }
     $('target').onchange=()=>{
         for(const b of $('destinations').children) b.setAttribute('aria-pressed',String(b.dataset.value===$('target').value));
-        $('save').textContent='保存勾选人物至「'+$('target').selectedOptions[0].textContent+'」';
+        $('save').textContent=(moving?'移动勾选人物至「':'保存勾选人物至「')+$('target').selectedOptions[0].textContent+'」';
         const dest=$('target').value;
         $('cards').classList.toggle('npc-local',dest==='chat');
         $('book').hidden=dest!=='existing'; $('newname').hidden=dest!=='new';
         $('note').textContent=dest==='chat'?'随本聊天保存，占用上下文。更新同名人物前会询问。':'每人可单独设置触发和位置。蓝灯持续占用预算，绿灯按姓名或别称触发。独立书需自行启用。';
     };
     $('target').onchange();
+    function backToReview(){
+        $('moveCheck').hidden=true;
+        $('review').hidden=false;
+        $('moveCommit').onclick=null;
+        d.querySelector('main').scrollTop=0;
+    }
+    $('moveBack').onclick=()=>{backToReview();tell('尚未移动');};
+    function moveSelected(cards,rows,dest,target){
+        check(dest!=='chat' && target,'请选择世界书或填写新书名');
+        const sources=cards.map(a=>originals.get(a));
+        const unchanged=()=>{
+            guard();
+            check(sources.every(s=>s && records().some(r=>JSON.stringify(s)===JSON.stringify(r))),
+                '原档案发生变化，已中止清除，请重新打开面板');
+        };
+        unchanged();
+        $('moveText').textContent='将 '+sources.map(s=>s.name).join('、')+' 共 '+sources.length+' 人移至「'+target+'」。核实成功后将从当前对话移除这些常驻档案。完全相同的条目将复用，同名但内容不同会停止移动。';
+        $('review').hidden=true;
+        $('moveCheck').hidden=false;
+        d.querySelector('main').scrollTop=0;
+        tell('确认前不会写入或删除');
+        $('moveCommit').onclick=run(async()=>{
+            backToReview();
+            unchanged();
+            tell('正在写入并核实世界书…');
+            await saveBook(target,dest==='new',rows,unchanged,true);
+            unchanged();
+            if(dest==='new'){
+                $('book').add(new Option(target,target)); $('book').value=target;
+                $('target').value='existing'; $('target').onchange();
+            }
+            const keep=records().filter(r=>!sources.some(s=>JSON.stringify(s)===JSON.stringify(r)));
+            const meta=window.__TAURITAVERN__?.api?.chat?.current?.handle?.()?.metadata;
+            try { await saveLocal(keep); }
+            catch { throw Error('世界书已写入，原档案清除失败。可选择已有世界书重试。'); }
+            guard();
+            if(meta?.get){
+                let disk;
+                try { disk=await meta.get(); } catch { /* The host may not support readback. */ }
+                guard();
+                if(Array.isArray(disk?.[NS]) && disk[NS].some(r=>sources.some(s=>s.name===r.name))){
+                    ctx().chatMetadata[NS]=disk[NS];
+                    inject();
+                    local();
+                    throw Error('世界书已写入，聊天仍有原档案，请重新打开面板核对后重试。');
+                }
+            }
+            guard();
+            local();
+            endMove();
+            tell('已移动 '+rows.length+' 人至「'+target+'」，本对话剩余 '+keep.length+' 人');
+        });
+    }
     $('save').onclick=run(async()=>{
         const cards=[...$('cards').children].filter(a=>a.querySelector('input').checked);
         check(cards.length,'请勾选人物');
@@ -451,10 +563,13 @@ async function openPanel() {
             const [trigger,pos,dep]=a.querySelector(".npc-policy").children;
             const position=Number(pos.value),depth=dep.valueAsNumber;
             check(position!==4 || (Number.isInteger(depth) && depth>=0 && depth<=1000),"聊天深度需为 0–1000 的整数");
+            const source=moving?originals.get(a):null;
+            if(source) return {...source,constant:trigger.value==="blue",position,depth:position===4?depth:4};
             return {name,tier:a.dataset.tier,constant:trigger.value==="blue",position,depth:position===4?depth:4,keys:[...new Set([name,...aliases.split(/[,，、]/).map(k=>k.trim()).filter(Boolean)])],content};
         });
         check(new Set(rows.map(r=>r.name)).size===rows.length,'本批有重名，请区分或取消勾选');
         const dest=$('target').value;
+        if(moving) return moveSelected(cards,rows,dest,dest==='main'?mainBook():dest==='new'?$('newname').value.trim():$('book').value);
         let target='当前对话';
         if(dest==='chat'){
             const map=new Map(records().map(r=>[r.name,r]));
