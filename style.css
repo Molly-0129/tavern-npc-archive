@@ -1,23 +1,83 @@
-#shiyi-panel{margin:auto;padding:0;color:#f4efe6;background:#1c2229;border:1px solid #57616a;border-radius:16px;width:min(590px,95vw);max-height:90dvh;box-shadow:0 15px 70px #0008;font:15px/1.55 system-ui,sans-serif;overflow:hidden;text-align:left;color-scheme:dark}
-#shiyi-panel[open]{display:flex;flex-direction:column}
-#shiyi-panel::backdrop{background:#070d15aa}
-#shiyi-panel [hidden]{display:none!important}
-#shiyi-panel header,#shiyi-panel footer{padding:12px 18px;background:#262f38;color:#afdccf;overflow-wrap:anywhere}
-#shiyi-panel header,#shiyi-panel .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#shiyi-panel header{justify-content:space-between;font-size:18px}
-#shiyi-panel main{padding:0 18px 20px;overflow:auto;overscroll-behavior:contain}
-#shiyi-panel h3{font-size:16px;color:#efcd96;margin:18px 0 5px}
-#shiyi-panel small{display:block;color:#bfccd2;margin:6px 0}
-#shiyi-panel :is(button,input:not([type=checkbox]),textarea,select){box-sizing:border-box;background:#131a21;border:1px solid #485665;color:inherit;border-radius:8px;padding:9px;margin:4px 0;font:inherit;width:100%}
-#shiyi-panel button{cursor:pointer;background:#32414e;width:auto;font-size:14px;padding:7px 12px}
-#shiyi-panel button:hover{border-color:#99d3bc}
-#shiyi-panel button:disabled{opacity:.5}
-#shiyi-panel button.accent{background:#a5dfcb;color:#102921;font-weight:650}
-#shiyi-panel summary{cursor:pointer;padding:8px 0;color:#a5dfcb}
-#shiyi-panel article{padding:10px;background:#29323a;border-radius:10px;margin:8px 0}
-#shiyi-panel textarea{min-height:165px;resize:vertical}
-#shiyi-panel label{display:block;cursor:pointer;overflow-wrap:anywhere;padding:5px}
-#shiyi-panel input[type=checkbox]{accent-color:#a5dfcb;vertical-align:middle}
-#shiyi-panel pre,#shiyi-panel #shiyi-hits{white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:32dvh;font:14px/1.6 system-ui;background:#111820}
-#shiyi-panel pre{padding:10px}
-#shiyi-panel footer.bad{color:#ffb49e}
+/* Live host theme. Keep native controls available to custom theme CSS. */
+#shiyi-panel {
+    --npc-line: var(--SmartThemeBorderColor, currentColor);
+    --npc-accent: var(--SmartThemeQuoteColor, currentColor);
+    --npc-wash: color-mix(in srgb, currentColor 6%, transparent);
+    --npc-space: clamp(12px, 3vw, 22px);
+    margin: auto;
+    padding: 0;
+    box-sizing: border-box;
+    width: min(38rem, 95vw);
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow: hidden;
+    color: var(--SmartThemeBodyColor, CanvasText);
+    background-color: var(--SmartThemeBlurTintColor, Canvas);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 0px));
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 0px));
+    border: 1px solid var(--npc-line);
+    border-radius: 12px;
+    box-shadow: 0 10px 36px var(--SmartThemeShadowColor, transparent);
+    font: inherit;
+    line-height: 1.5;
+    text-align: start;
+}
+#shiyi-panel[open] { display: flex; flex-direction: column; }
+#shiyi-panel::backdrop { background: var(--SmartThemeShadowColor, transparent); }
+#shiyi-panel [hidden] { display: none !important; }
+#shiyi-panel :is(header, footer) {
+    padding: .65em var(--npc-space);
+    overflow-wrap: anywhere;
+    background-color: var(--npc-wash);
+}
+#shiyi-panel header, #shiyi-panel .row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45em;
+}
+#shiyi-panel header { justify-content: space-between; border-bottom: 1px solid var(--npc-line); }
+#shiyi-panel header strong { font-size: 1.12em; }
+#shiyi-panel main { padding: .2em var(--npc-space) 1em; overflow: auto; overscroll-behavior: contain; }
+#shiyi-panel h3 {
+    display: flex;
+    align-items: center;
+    gap: .8em;
+    font-size: 1em;
+    margin: 1.1em 0 .45em;
+    color: inherit;
+}
+#shiyi-panel h3::after { content: ""; flex: 1; border-top: 1px solid var(--npc-line); }
+#shiyi-panel small { display: block; font-size: .88em; opacity: .82; margin: .4em 0; }
+#shiyi-panel :where(button, input, textarea, select) { font: inherit; box-sizing: border-box; }
+#shiyi-panel .text_pole { width: 100%; margin: .3em 0; padding: .5em .65em; }
+#shiyi-panel select.text_pole { padding-inline-end: 1.7em; }
+#shiyi-panel button.menu_button { display: inline-flex; margin: .2em 0; padding: .36em .8em; font-size: .94em; }
+#shiyi-panel button:disabled { opacity: .5; cursor: default; }
+#shiyi-panel button.accent {
+    border-color: var(--npc-accent);
+    background-color: color-mix(in srgb, var(--npc-accent) 15%, transparent);
+    font-weight: 650;
+}
+#shiyi-panel button.accent:hover { background-color: color-mix(in srgb, var(--npc-accent) 25%, transparent); }
+#shiyi-panel :focus-visible { outline: 2px solid var(--npc-accent); outline-offset: 1px; }
+#shiyi-panel summary { cursor: pointer; padding: .45em 0; }
+#shiyi-panel summary::marker { color: var(--npc-accent); }
+#shiyi-panel article { padding: .7em; background-color: var(--npc-wash); border-radius: 8px; margin: .6em 0; }
+#shiyi-panel textarea { min-height: 10em; resize: vertical; }
+#shiyi-panel label { display: block; cursor: pointer; overflow-wrap: anywhere; padding: .3em; }
+#shiyi-panel input[type=checkbox] { vertical-align: middle; }
+#shiyi-panel pre, #shiyi-panel #shiyi-hits {
+    white-space: pre-wrap;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    max-height: 32dvh;
+    color: inherit;
+    font: inherit;
+    font-size: .94em;
+    background-color: var(--npc-wash);
+}
+#shiyi-panel pre { padding: .75em; }
+#shiyi-panel footer { border-top: 1px solid var(--npc-line); font-size: .9em; }
+#shiyi-panel footer.bad { border-inline-start: .3em solid var(--npc-accent); font-weight: bold; }
+#shiyi-panel footer.bad::before { content: "⚠ "; }

@@ -137,6 +137,8 @@ async function openPanel() {
     <small id="note"></small><button id="save" class="accent">保存勾选的人物</button></section>
     </main><footer role="status">正在读取本次聊天…</footer>`;
     d.querySelectorAll('[id]').forEach(el=>el.id='shiyi-'+el.id);
+    d.querySelectorAll('button').forEach(el=>el.classList.add('menu_button'));
+    d.querySelectorAll('input, select, textarea').forEach(el=>el.classList.add('text_pole'));
     document.body.append(d);
     const $ = s=>d.querySelector('#shiyi-'+s);
     const tell = (msg,bad=false)=>{ d.querySelector('footer').textContent=msg; d.querySelector('footer').classList.toggle('bad',bad); };
@@ -205,7 +207,7 @@ async function openPanel() {
             }
             if (!shown) hits.textContent='没有找到匹配原文';
             if (i>=0) {
-                const b=document.createElement('button'); b.textContent='更早的匹配';
+                const b=document.createElement('button'); b.className='menu_button'; b.textContent='更早的匹配';
                 b.onclick=()=>{b.remove();more();}; hits.append(b);
             }
             preview();
@@ -217,6 +219,7 @@ async function openPanel() {
         const a=document.createElement('article');
         a.innerHTML='<label><input type="checkbox" checked> 保存此人</label><input placeholder="姓名"><input placeholder="别称或触发词，用逗号分隔"><textarea placeholder="人物档案"></textarea>';
         const [,name,keys,content]=a.querySelectorAll('input,textarea');
+        for (const field of [name,keys,content]) field.classList.add('text_pole');
         name.value=r.name; keys.value=r.keys.slice(1).join('，'); content.value=r.content;
         $('cards').append(a); $('review').hidden=false;
     }
@@ -228,6 +231,7 @@ async function openPanel() {
         rows.forEach((r,i)=>{
             const p=document.createElement('pre'), edit=document.createElement('button'), del=document.createElement('button');
             p.textContent=body(r);
+            edit.className=del.className='menu_button';
             edit.textContent='载入编辑 / 转存'; edit.onclick=()=>{card(r); $('review').scrollIntoView();};
             del.textContent='移除';
             del.onclick=run(async()=>{
