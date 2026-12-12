@@ -125,3 +125,37 @@
 #shiyi-panel #shiyi-destinations [aria-pressed="true"]::before { content: "✓"; margin-right: .35em; }
 #shiyi-panel :is(#shiyi-save, #shiyi-next) { width: 100%; margin-top: .8em; overflow-wrap: anywhere; white-space: normal; }
 #shiyi-panel #shiyi-cost { overflow-wrap: anywhere; }
+
+#shiyi-panel :is(.npc-warning, .npc-checks) {
+    grid-column: 1 / -1;
+    border-inline-start: .25em solid var(--npc-accent);
+    background-color: color-mix(in srgb, var(--npc-accent) 10%, transparent);
+    padding: .65em .8em;
+    margin: .55em 0;
+    border-radius: .4em;
+    overflow-wrap: anywhere;
+}
+#shiyi-panel .npc-checks { max-height: 27dvh; overflow: auto; }
+#shiyi-panel .npc-checks button.menu_button {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    margin: .4em 0 0;
+}
+#shiyi-panel #shiyi-jumpReview {
+    margin-inline-start: auto;
+    border-color: var(--npc-accent);
+    font-weight: bold;
+    max-width: 48%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+#shiyi-panel :is(article,.npc-choice,.npc-checks) { scroll-margin-top: .65em; }
+#shiyi-panel :is(article,.npc-choice,.npc-checks):focus {
+    outline: 2px solid var(--npc-accent);
+    outline-offset: 2px;
+}

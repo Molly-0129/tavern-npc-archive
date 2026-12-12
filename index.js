@@ -280,7 +280,7 @@ async function openPanel() {
     const d = document.createElement('dialog');
     d.id = 'shiyi-panel';
     d.innerHTML = `
-    <header><strong>拾忆 · NPC 档案</strong><button id="close">关闭</button></header>
+    <header><strong>拾忆 · NPC 档案</strong><button id="jumpReview" hidden></button><button id="close">关闭</button></header>
     <main>
     <section id="source">
     <button id="move" hidden>移动常驻档案到世界书</button>
@@ -311,7 +311,7 @@ async function openPanel() {
     <label><input id="extras" type="checkbox"> 路人保留一句话（默认跳过）</label>
     <div class="row"><button id="generate" class="accent">自动分级提取</button><button id="scan">先列名单</button><button id="addname">自填名单</button><button id="manual">手写档案</button></div>
     <small>自动提取请求一次。先列名单再生成通常请求两次，两次都会发送所选原文。自填名单可直接指定级别。</small>
-    <section id="roster" hidden><h3>人物名单</h3><div id="choices"></div>
+    <section id="roster" hidden><h3>人物名单</h3><div id="listChecks" class="npc-checks" hidden></div><div id="choices"></div>
     <small>按当前选层和上方级别生成。路人沿用名单中的一句话，改名后重新生成。</small>
     <div class="row"><button id="build" class="accent">按名单生成</button><button id="skipall">全部跳过</button></div></section>
     <small id="resultLog" hidden></small><details id="raw"><summary>查看或粘贴 API 返回 · 本地重新解析</summary>
@@ -323,7 +323,7 @@ async function openPanel() {
     <h3 id="confirmTitle"></h3><p id="cost"></p>
     <div class="row"><button id="cancel">取消</button><button id="proceed" class="accent"></button></div>
     </div></section>
-    <section id="review" hidden><button id="previous">← 返回提取</button><h3 id="reviewTitle">03　核对并保存</h3>
+    <section id="review" hidden><button id="previous">← 返回提取</button><h3 id="reviewTitle">03　核对并保存</h3><div id="cardChecks" class="npc-checks" hidden></div>
     <div id="moveTools" hidden>
     <small>勾选要移动的人物。核实写入后会移除本对话中的对应档案，停止插件常驻注入。蓝灯条目仍会常驻。</small>
     <div class="row"><button id="moveAll">全选</button><button id="moveNone">全不选</button></div></div>
@@ -423,11 +423,58 @@ async function openPanel() {
         pending=null;
         $('optionsPanel').hidden=false;
         $('confirmation').hidden=true;
+        refreshChecks();
+    }
+    function jumpTo(el){
+        el.tabIndex=-1;
+        el.focus({preventScroll:true});
+        el.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    function flag(row,field,reason,before=null){
+        const note=document.createElement('div');
+        note.className='npc-warning';
+        const title=document.createElement('strong');
+        const text=document.createElement('div');
+        title.textContent='⚠ 核对提示';
+        text.textContent=reason;
+        note.append(title,text);
+        row.insertBefore(note,before);
+        row.npcCheck={field,reason,note};
+        field.addEventListener('input',refreshChecks);
+    }
+    function refreshChecks(){
+        const jump=$('jumpReview');
+        const listMode=!$('extract').hidden && !$('optionsPanel').hidden && !$('roster').hidden;
+        const active=listMode || !$('review').hidden;
+        const box=listMode?$('listChecks'):$('cardChecks');
+        const rows=active?[...(listMode?$('choices'):$('cards')).children].filter(row=>row.npcCheck):[];
+        box.replaceChildren();
+        jump.hidden=box.hidden=!rows.length;
+        jump.onclick=null;
+        if(!rows.length) return;
+        const label=row=>row.npcCheck.field.value.trim()||'未命名人物';
+        const heading=document.createElement('strong');
+        heading.textContent='请核对以下 '+rows.length+' 人';
+        box.append(heading);
+        for(const row of rows){
+            const b=document.createElement('button');
+            b.type='button';
+            b.className='menu_button';
+            const name=document.createElement('strong'),reason=document.createElement('span');
+            name.textContent=label(row)+'　↘ 定位';
+            reason.textContent=row.npcCheck.reason;
+            b.append(name,reason);
+            b.onclick=()=>jumpTo(row);
+            box.append(b);
+        }
+        jump.textContent='⚠ 核对 · '+(rows.length===1?label(rows[0]):rows.length+' 人');
+        jump.onclick=()=>jumpTo(rows.length===1?rows[0]:box);
     }
     function go(step){
         resetConfirmation();
         for(const s of ['source','extract','review']) $(s).hidden=s!==step;
         $('resume').hidden=!$('cards').childElementCount;
+        refreshChecks();
         $('scope').textContent=$('count').textContent.replace('预览原文','已选原文');
         d.querySelector('main').scrollTop=0;
         tell({source:'选择楼层后点击下一步，不会请求模型',extract:'自动分级会直接请求一次，名单模式会先确认',review:'请先选择保存位置，再核对人物档案'}[step]);
@@ -469,6 +516,7 @@ async function openPanel() {
         pending=()=>ask(mode,chosen,ready);
         $('optionsPanel').hidden=true;
         $('confirmation').hidden=false;
+        refreshChecks();
         d.querySelector('main').scrollTop=0;
         tell('尚未发送，取消不会调用 API');
     }
@@ -492,11 +540,7 @@ async function openPanel() {
         const tier=r.tier || 'minor';
         a.dataset.tier=tier;
         a.querySelector('label').append('　· '+levels[tier]);
-        if(r.review){
-            const warning=document.createElement('small');
-            warning.textContent='核对提示 · '+r.review+'。已保留，若已建档请取消勾选。';
-            a.insertBefore(warning,name);
-        }
+        if(r.review) flag(a,name,r.review,name);
         const settings=document.createElement('div');
         settings.className='npc-policy';
         settings.innerHTML='<select class="text_pole" aria-label="触发方式"><option value="green">🟢 关键词</option><option value="blue">🔵 常驻</option></select><select class="text_pole" aria-label="插入位置"><option value="1">角色定义后</option><option value="4">聊天深度 @D</option><option value="0">角色定义前</option></select><input class="text_pole" type="number" min="0" max="1000" aria-label="深度" title="深度，0 靠近提示末尾">';
@@ -578,7 +622,8 @@ async function openPanel() {
         input.value=r.name;
         Object.entries(levels).forEach(([k,v])=>select.add(new Option(v,k)));
         select.value=r.tier==='extra' && !$('extras').checked?'skip':r.tier;
-        line.querySelector('small').textContent=(r.review?'核对提示 · '+r.review+'。':'')+r.brief;
+        line.querySelector('small').textContent=r.brief;
+        if(r.review) flag(line,input,r.review);
         line.original=r;
         $('choices').append(line);
         $('roster').hidden=false;
@@ -598,7 +643,7 @@ async function openPanel() {
             $(id).textContent=report; $(id).hidden=!report;
         }
         if(!rows.length && !job.ready.length){
-            if(job.mode==='scan'){ $('choices').replaceChildren(); $('roster').hidden=true; }
+            if(job.mode==='scan'){ $('choices').replaceChildren(); $('roster').hidden=true; refreshChecks(); }
             tell(report?'没有新草稿，请查看本次核对结果':'模型未返回可用人物，请核对原文和 API 返回');
             return;
         }
@@ -606,11 +651,12 @@ async function openPanel() {
         if(job.mode==='scan'){
             $('choices').replaceChildren();
             rows.forEach(candidate);
+            refreshChecks();
             tell('找到 '+rows.length+' 人，可调整级别或跳过');
             $('roster').scrollIntoView({block:'start'});
         } else drafts([...rows,...job.ready]);
-        const count=rows.filter(r=>r.review).length;
-        if(count) tell('有 '+count+' 人有核对提示，已保留原分级');
+        const flagged=rows.filter(r=>r.review);
+        if(flagged.length) tell('请核对 '+flagged.slice(0,3).map(r=>r.name).join('、')+(flagged.length>3?' 等 '+flagged.length+' 人':'')+'，点击顶部提示定位');
     }
     $('parse').onclick=run(()=>{
         check(ref,'请返回上一步重新加载查重资料');
@@ -654,7 +700,7 @@ async function openPanel() {
             check(name && !names.has(name),'请填写姓名并区分同名人物');
             names.add(name);
             if(tier==='extra' && name===line.original.name && line.original.brief){
-                ready.push({name,tier,keys:[name],content:line.original.brief});
+                ready.push({name,tier,keys:[name],content:line.original.brief,review:line.original.review});
             } else chosen.push({name,tier});
         }
         check(names.size,'请至少选择一人');
@@ -721,6 +767,7 @@ async function openPanel() {
     function backToReview(){
         $('moveCheck').hidden=true;
         $('review').hidden=false;
+        refreshChecks();
         $('moveCommit').onclick=null;
         d.querySelector('main').scrollTop=0;
     }
@@ -738,6 +785,7 @@ async function openPanel() {
         $('review').hidden=true;
         if(binding) $('moveText').textContent+=' 同时将本聊天世界书设为「'+target+'」。';
         $('moveCheck').hidden=false;
+        refreshChecks();
         d.querySelector('main').scrollTop=0;
         tell('确认前不会写入或删除');
         $('moveCommit').onclick=run(async()=>{
@@ -815,6 +863,7 @@ async function openPanel() {
             }
         }
         cards.forEach(a=>a.remove());
+        refreshChecks();
         if(!$('cards').childElementCount) go('source');
         else d.querySelector('main').scrollTop=0;
         tell('已保存 '+rows.length+' 人至「'+target+'」'+bindResult,bindResult.includes('未成功'));
