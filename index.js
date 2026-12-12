@@ -155,6 +155,7 @@ async function openPanel() {
     d.innerHTML = `
     <header><strong>拾忆 · NPC 档案</strong><button id="close">关闭</button></header>
     <main>
+    <section id="source">
     <details id="local"><summary></summary><div></div></details>
     <h3>01　选择原文</h3>
     <small id="hint"></small>
@@ -163,7 +164,10 @@ async function openPanel() {
     <details><summary>按人名或关键词查找旧楼层</summary>
     <input id="query" placeholder="输入原文片段，勾选结果加入范围"><div id="hits"></div></details>
     <details><summary id="count"></summary><pre id="preview"></pre></details>
-    <h3>02　提取人物</h3>
+    <button id="next" class="accent" disabled>下一步 · 提取人物 →</button></section>
+    <section id="extract" hidden><div class="row"><button id="back">← 重新选层</button><button id="resume" hidden>返回草稿 →</button></div>
+    <h3>02　提取人物</h3><small id="scope"></small>
+    <div id="optionsPanel">
     <select id="api"><option value="host">跟随酒馆当前 API</option><option value="custom">独立 API · OpenAI 兼容</option></select>
     <section id="custom" hidden>
     <input id="url" placeholder="接口地址 https://…/v1">
@@ -175,12 +179,18 @@ async function openPanel() {
     <div class="row"><button id="generate" class="accent">自动分级提取</button><button id="scan">先列名单</button><button id="addname">自填名单</button><button id="manual">手写档案</button></div>
     <small>自动提取请求一次。先列名单再生成通常请求两次，两次都会发送所选原文。自填名单可直接指定级别。</small>
     <section id="roster" hidden><h3>人物名单</h3><div id="choices"></div>
-    <small>按当前选层和下方级别生成。路人沿用名单中的一句话，改名后重新生成。</small>
+    <small>按当前选层和上方级别生成。路人沿用名单中的一句话，改名后重新生成。</small>
     <div class="row"><button id="build" class="accent">按名单生成</button><button id="skipall">全部跳过</button></div></section>
     <details id="raw" hidden><summary>查看或修正 API 返回</summary><textarea id="json"></textarea><button id="parse">重新解析</button></details>
-    <section id="review" hidden><h3>03　核对并保存</h3>
-    <select id="target"><option value="chat">仅当前对话 · 每次发送时注入</option><option value="main">角色主世界书</option><option value="existing">选择已有世界书</option><option value="new">新建独立世界书</option></select>
-    <select id="book" hidden></select><input id="newname" hidden placeholder="新世界书名称">
+    </div>
+    <div id="confirmation" hidden>
+    <h3 id="confirmTitle"></h3><p id="cost"></p>
+    <div class="row"><button id="cancel">取消</button><button id="proceed" class="accent"></button></div>
+    </div></section>
+    <section id="review" hidden><button id="previous">← 返回提取</button><h3>03　核对并保存</h3>
+    <strong>保存到</strong><div id="destinations" role="group" aria-label="保存位置"></div>
+    <select id="target" hidden><option value="chat">仅当前对话</option><option value="main">角色主世界书</option><option value="existing">已有世界书</option><option value="new">新建独立世界书</option></select>
+    <select id="book" aria-label="已有世界书" hidden></select><input id="newname" hidden placeholder="新世界书名称">
     <small id="note"></small><div id="cards"></div><button id="save" class="accent">保存勾选的人物</button></section>
     </main><footer role="status">正在读取本次聊天…</footer>`;
     d.querySelectorAll('[id]').forEach(el=>el.id='shiyi-'+el.id);
@@ -222,7 +232,7 @@ async function openPanel() {
             $('preview').textContent=s;
         } catch(e){ $('count').textContent=e.message; $('preview').textContent=''; }
         $('hits').querySelectorAll('input').forEach(box=>box.checked=ids.includes(+box.value));
-        $('generate').disabled=!ids.length;
+        $('next').disabled=$('generate').disabled=!ids.length;
     }
     function setRange(v){ $('range').value=v; preview(); }
     $('range').oninput=preview;
@@ -262,6 +272,47 @@ async function openPanel() {
         more();
     };
     $('api').onchange=()=>$('custom').hidden=$('api').value!=='custom';
+    let pending=null;
+    function resetConfirmation(){
+        pending=null;
+        $('optionsPanel').hidden=false;
+        $('confirmation').hidden=true;
+    }
+    function go(step){
+        resetConfirmation();
+        for(const s of ['source','extract','review']) $(s).hidden=s!==step;
+        $('resume').hidden=!$('cards').childElementCount;
+        $('scope').textContent=$('count').textContent.replace('预览原文','已选原文');
+        d.querySelector('main').scrollTop=0;
+        tell({source:'选择楼层后点击下一步，不会请求模型',extract:'自动分级会直接请求一次，名单模式会先确认',review:'请先选择保存位置，再核对人物档案'}[step]);
+    }
+    $('next').onclick=()=>go('extract');
+    $('back').onclick=()=>go('source');
+    $('previous').onclick=()=>go('extract');
+    $('resume').onclick=()=>go('review');
+    function confirmRequest(mode,chosen=[],ready=[]){
+        const scan=mode==='scan';
+        const api=$('api').value==='host'?'酒馆当前 API':'独立 API · '+new URL($('url').value.trim()).host;
+        const size=read().length;
+        $('confirmTitle').textContent=scan?'确认生成候选名单？':'确认生成人物档案？';
+        $('cost').textContent=api+' · '+selected().length+' 层 · '+size+' 字符。'+
+            (scan?'本次只请求一次，生成姓名、建议级别和辨认线索。之后生成详细档案通常还要再发送一次所选原文，可能产生两次费用。'+
+                ($('choices').childElementCount?'新名单会替换当前名单。':''):
+                '本次将发送所选原文，请求一次，为 '+chosen.map(p=>p.name).join('、')+' 生成档案。'+(ready.length?'另有 '+ready.length+' 人直接复用原句。':''));
+        $('proceed').textContent=scan?'确认并生成名单':'确认并生成档案';
+        pending=()=>ask(mode,chosen,ready);
+        $('optionsPanel').hidden=true;
+        $('confirmation').hidden=false;
+        d.querySelector('main').scrollTop=0;
+        tell('尚未发送，取消不会调用 API');
+    }
+    $('cancel').onclick=()=>{resetConfirmation();tell('已取消，未发送请求');};
+    $('proceed').onclick=run(async()=>{
+        const send=pending;
+        if(!send) return;
+        resetConfirmation();
+        await send();
+    });
     function card(r){
         const a=document.createElement('article');
         a.innerHTML='<label><input type="checkbox" checked> 保存此人</label><input placeholder="姓名"><input placeholder="别称或触发词，用逗号分隔"><textarea placeholder="人物档案"></textarea>';
@@ -285,7 +336,7 @@ async function openPanel() {
         position.onchange=()=>{depth.hidden=position.value!=='4';};
         position.onchange();
         a.append(settings);
-        $('cards').append(a); $('review').hidden=false;
+        $('cards').append(a);
     }
     function local(){
         const rows=records(), section=$('local');
@@ -296,7 +347,7 @@ async function openPanel() {
             const p=document.createElement('pre'), edit=document.createElement('button'), del=document.createElement('button');
             p.textContent=body(r);
             edit.className=del.className='menu_button';
-            edit.textContent='载入编辑 / 转存'; edit.onclick=()=>{card(r); $('review').scrollIntoView();};
+            edit.textContent='载入编辑 / 转存'; edit.onclick=()=>{card(r); go('review');};
             del.textContent='移除';
             del.onclick=run(async()=>{
                 if (!confirm('从当前对话移除 '+r.name+'？')) return;
@@ -306,7 +357,7 @@ async function openPanel() {
         });
     }
     local();
-    $('manual').onclick=()=>card({name:'',keys:[],content:''});
+    $('manual').onclick=()=>{card({name:'',keys:[],content:''});go('review');};
     let job;
     function candidate(r){
         const line=document.createElement('div');
@@ -325,8 +376,9 @@ async function openPanel() {
     $('skipall').onclick=()=>$('choices').querySelectorAll('select').forEach(s=>s.value='skip');
     function drafts(rows){
         rows.forEach(card);
+        go('review');
         tell('新增 '+rows.length+' 份草稿，请核对后保存');
-        $('review').scrollIntoView({block:'start'});
+
     }
     function parse(){
         const rows=parseReply($('json').value,job);
@@ -352,10 +404,7 @@ async function openPanel() {
         guard(); job={mode,chosen,ready,extras}; $('json').value=raw; $('raw').hidden=false; parse();
     }
     $('generate').onclick=run(()=>ask('auto'));
-    $('scan').onclick=run(()=>{
-        if($('choices').children.length && !confirm('重新识别将替换当前名单，继续吗？')) return;
-        return ask('scan');
-    });
+    $('scan').onclick=run(()=>confirmRequest('scan'));
     $('build').onclick=run(async()=>{
         const chosen=[],ready=[],names=new Set();
         for(const line of $('choices').children){
@@ -368,13 +417,24 @@ async function openPanel() {
             } else chosen.push({name,tier});
         }
         check(names.size,'请至少选择一人');
-        if(chosen.length) await ask('pick',chosen,ready);
+        if(chosen.length) confirmRequest('pick',chosen,ready);
         else drafts(ready);
     });
     const main=$('target').options[1];
     main.disabled=!mainBook(); main.textContent+=' · '+(mainBook()||'未绑定');
     ctx().getWorldInfoNames().forEach(n=>$('book').add(new Option(n,n)));
+    for(const option of $('target').options){
+        const b=document.createElement('button');
+        b.className='menu_button';
+        b.disabled=option.disabled;
+        b.dataset.value=option.value;
+        b.textContent=option.textContent;
+        b.onclick=()=>{ $('target').value=option.value; $('target').onchange(); };
+        $('destinations').append(b);
+    }
     $('target').onchange=()=>{
+        for(const b of $('destinations').children) b.setAttribute('aria-pressed',String(b.dataset.value===$('target').value));
+        $('save').textContent='保存勾选人物至「'+$('target').selectedOptions[0].textContent+'」';
         const dest=$('target').value;
         $('cards').classList.toggle('npc-local',dest==='chat');
         $('book').hidden=dest!=='existing'; $('newname').hidden=dest!=='new';
@@ -411,7 +471,9 @@ async function openPanel() {
                 $('target').value='existing'; $('target').onchange();
             }
         }
-        cards.forEach(a=>a.remove()); $('review').hidden=!$('cards').children.length;
+        cards.forEach(a=>a.remove());
+        if(!$('cards').childElementCount) go('source');
+        else d.querySelector('main').scrollTop=0;
         tell('已保存 '+rows.length+' 人至「'+target+'」');
     });
     tell('只有点击提取才会请求模型');

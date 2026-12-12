@@ -103,3 +103,25 @@
     #shiyi-panel .npc-policy:has(input:not([hidden])) { grid-template-columns: 1fr 5em; }
     #shiyi-panel .npc-policy select:first-child { grid-column: 1 / -1; }
 }
+
+#shiyi-panel #shiyi-destinations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .4em;
+    margin-block: .55em;
+}
+#shiyi-panel #shiyi-destinations button {
+    width: 100%;
+    margin: 0;
+    min-height: 2.7em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#shiyi-panel #shiyi-destinations [aria-pressed="true"] {
+    border-color: var(--npc-accent);
+    background-color: var(--npc-wash);
+    font-weight: bold;
+}
+#shiyi-panel #shiyi-destinations [aria-pressed="true"]::before { content: "✓"; margin-right: .35em; }
+#shiyi-panel :is(#shiyi-save, #shiyi-next) { width: 100%; margin-top: .8em; overflow-wrap: anywhere; white-space: normal; }
+#shiyi-panel #shiyi-cost { overflow-wrap: anywhere; }
