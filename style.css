@@ -197,3 +197,10 @@
 #shiyi-panel #shiyi-tools .npc-settings-save button {flex:1}
 #shiyi-panel #shiyi-tools .npc-settings-save button.accent {font-weight:bold}
 #shiyi-panel #shiyi-tools .npc-tag-field {height:4.8em;min-height:4.8em}
+
+#shiyi-panel .npc-pages {display:flex;gap:.4em;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.4em 0}
+#shiyi-panel .npc-pages strong {font-size:.91em}
+#shiyi-panel .npc-pages button:not(:disabled) {border-color:var(--npc-accent);font-weight:700}
+#shiyi-panel .npc-canvas {overflow:auto;max-height:54dvh;overscroll-behavior:contain;border:1px solid var(--npc-line);border-radius:12px;background:radial-gradient(var(--npc-line) 1px,transparent 1px) 0 0/18px 18px}
+#shiyi-panel .npc-canvas .npc-map {max-height:none;max-width:none;margin:auto;--npc-node:Canvas;--npc-node:oklch(from currentColor clamp(.17, calc((.57 - l) * 100), .96) .012 h)}
+#shiyi-panel .npc-canvas text {text-shadow:none!important;font-weight:500}
